@@ -542,7 +542,7 @@ function SettingsBody({
           <ul className="mt-2 grid list-disc gap-1 pl-4">
             <li>There is no TreeChat server. Chats, settings and documents stay in this browser.</li>
             <li>With an OpenRouter key, messages go to OpenRouter and the model you pick. Free models (<span className="font-mono">:free</span>) may log prompts.</li>
-            <li>With a Claude key, messages go straight from this page to Anthropic (<span className="font-mono">api.anthropic.com</span>).</li>
+            <li>With a Claude key, messages go straight from this page to Anthropic (<span className="font-mono">api.anthropic.com</span>). When a link in your message can’t be read in this browser, Anthropic’s servers fetch it for Claude.</li>
             <li>With another provider or your own server, messages go straight from this page to the base URL you set, and nowhere else.</li>
             <li>Opening a cited web page sends its address to the r.jina.ai reader, which fetches it for you.</li>
             <li>Searching documents downloads a small model from Hugging Face and its runtime from jsDelivr, once.</li>

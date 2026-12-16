@@ -127,6 +127,21 @@ export async function readLink(url: string, signal?: AbortSignal): Promise<LinkP
   }
 }
 
+/**
+ * Links in the latest user message that could not be turned into a document
+ * (the page blocks browsers and the reader failed, or it was never tried).
+ * Claude can fetch those itself with its web-fetch tool. Derived from the
+ * message, so regenerating a reply asks for the same thing.
+ */
+export function unreadLinksIn(messages: ReadonlyArray<{ role?: unknown } & Record<string, unknown>>, textOf: (message: unknown) => string): string[] {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index]!
+    if (message.role !== 'user') continue
+    return urlsIn(textOf(message)).filter((url) => !rememberedDocument(url))
+  }
+  return []
+}
+
 const MAP_KEY = 'treechat:link-documents:v1'
 
 /** Links already turned into documents, so asking about one twice reads it once. */
