@@ -21,7 +21,9 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { MAX_ATTACHMENTS, prepareFiles } from '@/lib/attachments/prepare'
-import { addDocumentFiles } from '@/lib/documents/library'
+import { addDocumentFiles, whenDocumentsIndexed } from '@/lib/documents/library'
+import { readLink, rememberDocument, rememberedDocument, urlsIn } from '@/lib/link-reader'
+import { sourceHost } from '@/lib/citation-markers'
 import { loadModelCapabilities, modelReadsImages } from '@/lib/model-capabilities'
 import {
   doomedIdsForAnchors,
@@ -114,6 +116,7 @@ export function ThreadLane({ threadId, openChildId, frame }: { threadId: string;
 
   const [pendingRewrite, setPendingRewrite] = useState<PendingRewrite | null>(null)
   const [attachBusy, setAttachBusy] = useState(false)
+  const [linksBusy, setLinksBusy] = useState(false)
   const [attachProblem, setAttachProblem] = useState<string | null>(null)
   const pendingFiles = shell.attachmentsFor(threadId)
   const visionNotice = useVisionNotice(pendingFiles, shell.status, shell.onSwitchModel)
@@ -133,12 +136,67 @@ export function ThreadLane({ threadId, openChildId, frame }: { threadId: string;
     const text = shell.draftFor(threadId).trim()
     const attachments = shell.attachmentsFor(threadId)
     if (!text && attachments.length === 0) return
+    const links = urlsIn(text)
+    if (links.length > 0) {
+      if (linksBusy) return
+      void sendWithLinks(text, attachments, links)
+      return
+    }
     shell.setDraft(threadId, '')
     shell.setAttachments(threadId, () => [])
     setAttachProblem(null)
-    // The object form carries attachments as metadata (the bytes stay in
-    // IndexedDB) and, unlike a bare string, allows a message with no text.
+    deliver(text, attachments)
+  }
+
+  // The object form carries attachments as metadata (the bytes stay in
+  // IndexedDB) and, unlike a bare string, allows a message with no text.
+  const deliver = (text: string, attachments: Attachment[]) => {
     void chat.sendMessage(attachments.length > 0 ? { content: text, metadata: { attachments } } : text)
+  }
+
+  /**
+   * Links in the message are read first and joined to this chat's Documents,
+   * so the model answers from the pages. The draft stays in the box until they
+   * are in; a link that cannot be read is said so, and the message still goes.
+   */
+  const sendWithLinks = async (text: string, attachments: Attachment[], links: string[]) => {
+    setLinksBusy(true)
+    const problems: string[] = []
+    const ids: string[] = []
+    const read: string[] = []
+    try {
+      for (const url of links) {
+        const known = rememberedDocument(url)
+        if (known && (activeSession.documentIds ?? []).includes(known)) continue
+        setAttachProblem(`Reading ${sourceHost(url) ?? url}…`)
+        try {
+          const page = await readLink(url)
+          const [id] = addDocumentFiles([page.file])
+          if (id) {
+            ids.push(id)
+            rememberDocument(url, id)
+            read.push(page.title || sourceHost(url) || url)
+          }
+        } catch (error) {
+          problems.push(error instanceof Error ? error.message : `Could not read ${url}.`)
+        }
+      }
+      if (ids.length > 0) {
+        setAttachProblem('Indexing the page…')
+        setSessionDocuments(activeSession.id, [...(activeSession.documentIds ?? []), ...ids])
+        // Search needs the index; a very slow first model download should not hold the message.
+        await Promise.race([whenDocumentsIndexed(), new Promise((resolve) => setTimeout(resolve, 60_000))])
+        // One beat for the chat to pick up the new document ids before it sends.
+        await new Promise((resolve) => setTimeout(resolve, 50))
+      }
+    } finally {
+      setLinksBusy(false)
+    }
+    shell.setDraft(threadId, '')
+    shell.setAttachments(threadId, () => [])
+    if (read.length > 0) problems.unshift(`Read ${read.join(', ')} and added it to this chat’s Documents.`)
+    setAttachProblem(problems.length > 0 ? problems.join(' ') : null)
+    deliver(text, attachments)
   }
 
   const addFiles = async (files: File[]) => {

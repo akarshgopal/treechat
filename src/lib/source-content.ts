@@ -76,12 +76,22 @@ function stripReaderPreamble(body: string): string {
  * CORS "simple request"; if the service still refuses the browser, the lane
  * shows the fallback.
  */
+/** A page as Markdown, via the reader. Throws when the reader refuses. */
+export async function fetchViaReader(url: string, signal?: AbortSignal): Promise<string> {
+  const response = await fetch(readerUrl(url), { signal })
+  if (!response.ok) throw new Error(`The reader answered ${response.status}.`)
+  return stripReaderPreamble(await response.text())
+}
+
 const webReaderLoader: SourceLoader = async (citation, signal) => {
   const url = safeHttpUrl(citation.url)
   if (!url) throw new SourceUnavailableError('This source has no web address.')
-  const response = await fetch(readerUrl(url), { signal })
-  if (!response.ok) throw new SourceUnavailableError(`The reader answered ${response.status}.`)
-  return { markdown: stripReaderPreamble(await response.text()) }
+  try {
+    return { markdown: await fetchViaReader(url, signal) }
+  } catch (error) {
+    if (signal.aborted) throw error
+    throw new SourceUnavailableError(error instanceof Error ? error.message : undefined)
+  }
 }
 
 registerSourceLoader('web', webReaderLoader)
