@@ -114,6 +114,11 @@ export function addDocumentFiles(files: Iterable<File>): string[] {
   return ids
 }
 
+/** Resolves when every file queued so far has been indexed (or has failed). */
+export function whenDocumentsIndexed(): Promise<unknown> {
+  return queue
+}
+
 export async function removeDocument(id: string) {
   forgetCachedChunks(id)
   try {

@@ -4,7 +4,7 @@ import { recordRunCitations } from '../citations.ts'
 import type { Citation } from '../../types.ts'
 import { getEmbedder } from './active-embedder.ts'
 import type { Embedder } from './embedder.ts'
-import { documentCitations, documentsPrompt, retrieve } from './retrieve.ts'
+import { documentCitations, documentsPrompt, openingChunks, retrieve } from './retrieve.ts'
 
 /** The ids a chat sends in `forwardedProps.documentIds`, cleaned up. */
 function documentIdsFrom(forwardedProps: Record<string, unknown>): string[] {
@@ -47,7 +47,9 @@ export async function withDocuments(input: {
   if (ids.length === 0) return unchanged
   try {
     const query = retrievalQuery(input.messages, input.forwardedProps)
-    const hits = await retrieve(query, ids, { embedder: input.embedder ?? getEmbedder() })
+    let hits = await retrieve(query, ids, { embedder: input.embedder ?? getEmbedder() })
+    // A vague question matches nothing; the start of the newest document beats no document.
+    if (hits.length === 0) hits = await openingChunks(ids)
     if (hits.length === 0) return unchanged
     const citations = documentCitations(hits)
     recordRunCitations(input.runKey ?? input.threadId, citations)

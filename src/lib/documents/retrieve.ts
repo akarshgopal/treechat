@@ -106,6 +106,20 @@ export async function retrieve(
   return hits.sort((a, b) => b.score - a.score).slice(0, k)
 }
 
+/**
+ * The first few chunks of the newest ready document: what to show the model
+ * when a question matches nothing, such as "help me understand this" right
+ * after a link or file was added.
+ */
+export async function openingChunks(documentIds: string[], count = 4): Promise<RetrievedChunk[]> {
+  const documents = (await Promise.all([...new Set(documentIds)].map((id) => getDocument(id))))
+    .filter((doc): doc is StoredDocument => doc?.status === 'ready')
+    .sort((a, b) => b.createdAt - a.createdAt)
+  const newest = documents[0]
+  if (!newest) return []
+  return (await chunksOf(newest)).slice(0, count).map((chunk) => ({ chunk, document: newest, score: 0, method: 'keyword' as const }))
+}
+
 function label(hit: RetrievedChunk) {
   return hit.chunk.locator ? `${hit.document.name} — ${hit.chunk.locator}` : hit.document.name
 }
