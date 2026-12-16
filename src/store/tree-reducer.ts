@@ -24,6 +24,7 @@ export type Action =
   | { type: 'expand'; parentId: string; childId: string | null }
   | { type: 'focus'; threadId: string }
   | { type: 'set-web-search'; threadId: string; on: boolean }
+  | { type: 'set-tutor'; threadId: string; on: boolean }
   /** A reply finished while the thread was out of sight. */
   | { type: 'mark-unread'; threadId: string }
   | { type: 'discard'; threadId: string }
@@ -170,6 +171,12 @@ export function reducer(state: TreeState, action: Action): TreeState {
       // Absent rather than false, so threads without it stay as they were.
       const { webSearch: _off, ...rest } = thread
       return withThread(state, action.on ? { ...rest, webSearch: true } : rest)
+    }
+    case 'set-tutor': {
+      const thread = state.threads[action.threadId]
+      if (!thread || Boolean(thread.tutor) === action.on) return state
+      const { tutor: _off, ...rest } = thread
+      return withThread(state, action.on ? { ...rest, tutor: true } : rest)
     }
     case 'discard': {
       const thread = state.threads[action.threadId]

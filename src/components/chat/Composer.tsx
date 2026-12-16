@@ -10,7 +10,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react'
-import { ArrowUp, Globe, Paperclip, Square } from 'lucide-react'
+import { ArrowUp, GraduationCap, Globe, Paperclip, Square } from 'lucide-react'
 import { ComposerAttachments } from '@/components/chat/Attachments'
 import { Textarea } from '@/components/ui/textarea'
 import { useAutosize } from '@/lib/use-autosize'
@@ -29,6 +29,7 @@ export type ComposerAttach = {
 }
 
 /** `paid`: searches cost extra (a key is set), so the switch says so. */
+export type ComposerTutor = { on: boolean; onToggle: () => void }
 export type ComposerWebSearch = { on: boolean; onToggle: () => void; paid?: boolean }
 
 type ComposerProps = {
@@ -54,6 +55,8 @@ type ComposerProps = {
   notice?: ReactNode
   /** Whether replies search the web; omit to hide the switch. */
   webSearch?: ComposerWebSearch
+  /** Socratic tutor switch; omit to hide it. */
+  tutor?: ComposerTutor
 }
 
 const hasFiles = (event: DragEvent) => Array.from(event.dataTransfer?.types ?? []).includes('Files')
@@ -77,6 +80,7 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(
       attach,
       notice,
       webSearch,
+      tutor,
     },
     ref,
   ) {
@@ -193,6 +197,20 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(
                 >
                   <Globe size={webSearch.on ? 14 : 16} />
                   {webSearch.on ? <span>Web search</span> : null}
+                </button>
+              ) : null}
+              {tutor ? (
+                <button
+                  type="button"
+                  onClick={tutor.onToggle}
+                  aria-pressed={tutor.on}
+                  aria-label="Socratic tutor"
+                  title={tutor.on ? 'Tutor mode: replies teach with questions · click to stop' : 'Teach me this topic with Socratic questions'}
+                  data-testid="tutor-toggle"
+                  className={cn(tutor.on ? 'btn m-1.5 mx-0 h-8 gap-1.5 px-2 text-xs' : 'icon-button m-1.5 mx-0', !attach && !webSearch && 'ml-1.5')}
+                >
+                  <GraduationCap size={tutor.on ? 14 : 16} />
+                  {tutor.on ? <span>Tutor</span> : null}
                 </button>
               ) : null}
               <Textarea

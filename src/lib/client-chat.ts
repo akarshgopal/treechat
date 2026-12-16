@@ -1,8 +1,10 @@
 import type { ConnectConnectionAdapter } from '@tanstack/ai-react'
 import { EventType, type StreamChunk } from '@tanstack/ai'
 import {
+  ANTHROPIC_API_URL,
   chatCompletionsUrl,
   DEFAULT_OPENROUTER_MODEL,
+  isAnthropic,
   isLiveConfig,
   isOpenRouter,
   loadProviderConfig,
@@ -21,6 +23,12 @@ import { parseAttachments } from './attachments/parse.ts'
 import { prepareRequestMessages, type RequestImage } from './attachments/request.ts'
 import { claimNextModel } from './alternates.ts'
 import { runKeyForRequest } from './run-key.ts'
+import {
+  anthropicHeaders,
+  anthropicRequestBody,
+  createAnthropicStreamParser,
+  stopReasonMessage,
+} from './anthropic-chat.ts'
 
 export const OPENROUTER_CHAT_URL = 'https://openrouter.ai/api/v1/chat/completions'
 const OPENROUTER_APP_TITLE = 'TreeChat'
@@ -54,6 +62,7 @@ export function resolveChatBackend(config: ClientProviderConfig | null = loadPro
 }
 
 function requestUrl(config: ClientProviderConfig): string {
+  if (isAnthropic(config)) return ANTHROPIC_API_URL
   return isOpenRouter(config) || !config.baseUrl ? OPENROUTER_CHAT_URL : chatCompletionsUrl(config.baseUrl)
 }
 
@@ -61,6 +70,7 @@ function requestHeaders(
   config: ClientProviderConfig,
   origin = defaultOrigin(),
 ): Record<string, string> {
+  if (isAnthropic(config)) return anthropicHeaders(config.apiKey)
   if (isOpenRouter(config)) {
     return {
       Authorization: `Bearer ${config.apiKey}`,
@@ -273,6 +283,7 @@ function errorMessageFromProvider(status: number, body: string, provider = 'Open
 function networkErrorMessage(config: ClientProviderConfig): string {
   // The browser's own text ("Failed to fetch", "network error") says nothing useful.
   if (isOpenRouter(config)) return 'Could not reach OpenRouter. Check your connection and try again.'
+  if (isAnthropic(config)) return 'Could not reach Anthropic. Check your connection and try again.'
   const name = providerName(config)
   return `Could not reach ${name}. Check the URL and that the server is running; it must also allow requests from this page (CORS), and an https page cannot call plain http on another machine.`
 }
@@ -305,7 +316,11 @@ export async function* providerChatStream(input: {
       method: 'POST',
       headers: requestHeaders(config),
       // Web search is OpenRouter's plugin; other servers get a plain request.
-      body: JSON.stringify(isOpenRouter(config) ? applyWebSearch(body, input.forwardedProps) : body),
+      body: JSON.stringify(
+        isAnthropic(config)
+          ? anthropicRequestBody(config, openaiMessages)
+          : isOpenRouter(config) ? applyWebSearch(body, input.forwardedProps) : body,
+      ),
       signal,
     })
   } catch (error) {
@@ -344,9 +359,31 @@ export async function* providerChatStream(input: {
 
   let receivedText = false
   const webCitations = createWebCitationCollector()
+  const parseAnthropic = isAnthropic(config) ? createAnthropicStreamParser() : null
   try {
     for await (const payload of readSseDataLines(response.body, signal)) {
       if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
+      if (parseAnthropic) {
+        for (const item of parseAnthropic(payload)) {
+          if (item.kind === 'error') {
+            yield { type: EventType.RUN_ERROR, message: item.message, code: 'provider', timestamp: now() }
+            return
+          }
+          if (item.kind === 'usage') recordRunUsage(key, item.usage)
+          if (item.kind === 'stop') {
+            const declined = stopReasonMessage(item.reason)
+            if (declined && !receivedText) {
+              yield { type: EventType.RUN_ERROR, message: declined, code: 'refusal', timestamp: now() }
+              return
+            }
+          }
+          if (item.kind === 'text') {
+            receivedText = true
+            yield { type: EventType.TEXT_MESSAGE_CONTENT, messageId, delta: item.text, timestamp: now() }
+          }
+        }
+        continue
+      }
       if (payload.trim() === '[DONE]') break
       let event: { error?: unknown; choices?: Array<{ finish_reason?: string }> } | undefined
       try { event = JSON.parse(payload) } catch { /* Ignore non-JSON heartbeat frames. */ }

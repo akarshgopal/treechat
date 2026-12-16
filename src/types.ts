@@ -168,6 +168,8 @@ export type Thread = {
   summary?: ThreadSummary
   /** Replies in this thread search the web and cite their sources. Set only when on. */
   webSearch?: boolean
+  /** Replies in this thread teach Socratically (src/lib/socratic-tutor.ts). Set only when on. */
+  tutor?: boolean
   /** A reply finished here while it was out of sight. Set only when true. */
   unread?: true
   /**
@@ -209,7 +211,7 @@ export type SessionLibrary = {
 
 export type ProviderStatus = {
   mode: 'mock' | 'live'
-  provider: 'openrouter' | 'openai-compatible' | 'mock'
+  provider: 'openrouter' | 'openai-compatible' | 'anthropic' | 'mock'
   model: string
 }
 

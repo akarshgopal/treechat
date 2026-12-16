@@ -25,6 +25,7 @@ type TreeContextValue = {
   rootThread: Thread
   createThread: (parentId: string, anchor: Anchor, options?: { webSearch?: boolean }) => string
   setWebSearch: (threadId: string, on: boolean) => void
+  setTutor: (threadId: string, on: boolean) => void
   expand: (parentId: string, childId: string | null) => void
   focus: (threadId: string) => void
   discard: (threadId: string) => void
@@ -128,6 +129,8 @@ function LoadedTreeProvider({ initial, children }: { initial: SessionLibrary; ch
       focus: (threadId) => dispatch({ type: 'tree', action: { type: 'focus', threadId } }),
       setWebSearch: (threadId, on) =>
         dispatch({ type: 'tree', action: { type: 'set-web-search', threadId, on } }),
+      setTutor: (threadId, on) =>
+        dispatch({ type: 'tree', action: { type: 'set-tutor', threadId, on } }),
       discard: (threadId) => dispatch({ type: 'tree', action: { type: 'discard', threadId } }),
       restoreThreads: (threads, focusId) => dispatch({ type: 'tree', action: { type: 'restore-threads', threads, focusId } }),
       replaceMessages: (threadId, messages, sessionId) =>

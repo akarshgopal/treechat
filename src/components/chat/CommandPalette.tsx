@@ -1,6 +1,6 @@
 import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
-import { Code, Download, FileText, GitBranch, Globe, MessageSquare, Search, Settings, Sparkles, SquarePen, TriangleAlert, Upload } from 'lucide-react'
+import { Code, Download, FileText, GitBranch, Globe, GraduationCap, MessageSquare, Search, Settings, Sparkles, SquarePen, TriangleAlert, Upload } from 'lucide-react'
 import { newIssueUrl, REPO_URL } from '@/lib/links'
 import { sortSessions } from '@/lib/sessions'
 import { depthOf, threadTitle } from '@/lib/tree'
@@ -29,6 +29,9 @@ type CommandPaletteProps = {
   /** Absent when the provider cannot search the web. */
   onToggleWebSearch?: () => void
   webSearch: boolean
+  /** Absent in the demo, where there is no model to tutor. */
+  onToggleTutor?: () => void
+  tutor: boolean
   onOpenDocuments: () => void
   onOpenSettings: () => void
   onShowDemo: () => void
@@ -67,6 +70,8 @@ function PaletteBody({
   onNewChat,
   onToggleWebSearch,
   webSearch,
+  onToggleTutor,
+  tutor,
   onOpenDocuments,
   onOpenSettings,
   onShowDemo,
@@ -80,6 +85,7 @@ function PaletteBody({
     const actions: Command[] = [
       { id: 'new-chat', label: 'New chat', group: 'Actions', icon: <SquarePen size={15} />, run: onNewChat },
       ...(onToggleWebSearch ? [{ id: 'web-search', label: webSearch ? 'Stop searching the web here' : 'Search the web in this thread', group: 'Actions' as const, icon: <Globe size={15} />, run: onToggleWebSearch }] : []),
+      ...(onToggleTutor ? [{ id: 'tutor', label: tutor ? 'Stop the Socratic tutor here' : 'Teach me with the Socratic tutor in this thread', group: 'Actions' as const, icon: <GraduationCap size={15} />, run: onToggleTutor }] : []),
       { id: 'documents', label: 'Documents', group: 'Actions', icon: <FileText size={15} />, run: onOpenDocuments },
       { id: 'settings', label: 'Settings', group: 'Actions', icon: <Settings size={15} />, run: onOpenSettings },
       { id: 'export', label: 'Export chats', group: 'Actions', icon: <Download size={15} />, run: onExport },
@@ -109,7 +115,7 @@ function PaletteBody({
         run: () => onSwitchChat(session.id),
       }))
     return [...actions, ...branches, ...chats]
-  }, [activeSessionId, activeThreadId, onExport, onFocusThread, onImport, onNewChat, onOpenDocuments, onOpenSettings, onShowDemo, onSwitchChat, onToggleWebSearch, sessions, state, webSearch])
+  }, [activeSessionId, activeThreadId, onExport, onFocusThread, onImport, onNewChat, onOpenDocuments, onOpenSettings, onShowDemo, onSwitchChat, onToggleTutor, onToggleWebSearch, sessions, state, tutor, webSearch])
 
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   const matches = commands.filter((command) => words.every((word) => command.label.toLowerCase().includes(word)))
