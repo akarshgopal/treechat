@@ -49,3 +49,40 @@ test('an unreadable link says so and the message still goes', async ({ page }, t
   expect(sent).toBe(1)
   await expect(page.getByTestId('attach-problem')).toContainText('Could not read blocked.example')
 })
+
+test('with a Claude key, a link the browser cannot read is handed to Claude\u2019s web-fetch tool', async ({ page }, testInfo) => {
+  test.skip(Boolean(testInfo.project.use.isMobile), 'same components on phones')
+  await page.addInitScript(() => {
+    localStorage.setItem('treechat:provider:v1', JSON.stringify({ provider: 'anthropic', apiKey: 'sk-ant-test', model: 'claude-sonnet-5-5' }))
+  })
+  const bodies: Array<Record<string, unknown>> = []
+  await page.route('https://api.anthropic.com/v1/messages', async (route) => {
+    bodies.push(JSON.parse(route.request().postData() ?? '{}'))
+    await route.fulfill({
+      status: 200,
+      contentType: 'text/event-stream',
+      body: [
+        'data: {"type":"message_start","message":{"model":"claude-sonnet-5-5","usage":{"input_tokens":5,"output_tokens":1}}}',
+        'data: {"type":"content_block_start","index":0,"content_block":{"type":"server_tool_use","name":"web_fetch"}}',
+        'data: {"type":"content_block_start","index":1,"content_block":{"type":"web_fetch_tool_result"}}',
+        'data: {"type":"content_block_delta","index":2,"delta":{"type":"text_delta","text":"Fetched by Claude."}}',
+        'data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":4}}',
+        '',
+      ].join('\n\n'),
+    })
+  })
+  await page.goto('/')
+  await page.getByTestId('thread-composer').fill('Summarize https://blocked.example/paper')
+  await page.getByTestId('thread-composer').press('Enter')
+  await expect(page.locator('article').last()).toContainText('Fetched by Claude.')
+  expect(bodies).toHaveLength(1)
+  expect(bodies[0]!.tools).toMatchObject([{ type: 'web_fetch_20260318', name: 'web_fetch' }])
+  await expect(page.getByTestId('attach-problem')).toContainText('Claude will try to fetch it itself')
+
+  // A message without a link carries no tool.
+  await page.getByTestId('thread-composer').fill('And in one line?')
+  await page.getByTestId('thread-composer').press('Enter')
+  await expect(page.locator('article').last()).toContainText('Fetched by Claude.')
+  await expect.poll(() => bodies.length).toBe(2)
+  expect(bodies[1]).not.toHaveProperty('tools')
+})

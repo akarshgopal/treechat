@@ -178,7 +178,11 @@ export function ThreadLane({ threadId, openChildId, frame }: { threadId: string;
             read.push(page.title || sourceHost(url) || url)
           }
         } catch (error) {
-          problems.push(error instanceof Error ? error.message : `Could not read ${url}.`)
+          const why = error instanceof Error ? error.message : `Could not read ${url}.`
+          // With a Claude key the request carries its web-fetch tool for links like this one.
+          problems.push(shell.status.mode === 'live' && shell.status.provider === 'anthropic'
+            ? `Could not read ${sourceHost(url) ?? url} here; Claude will try to fetch it itself.`
+            : why)
         }
       }
       if (ids.length > 0) {

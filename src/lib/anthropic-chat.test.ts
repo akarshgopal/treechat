@@ -4,6 +4,7 @@ import {
   anthropicHeaders,
   anthropicRequestBody,
   createAnthropicStreamParser,
+  stopReasonMessage,
   toAnthropicMessages,
 } from './anthropic-chat.ts'
 import { buildSystemPrompts } from './system-prompts.ts'
@@ -74,4 +75,23 @@ test('tutor mode adds the Socratic skill after the base prompt', () => {
   const prompts = buildSystemPrompts({ tutor: true, quote: 'q' })
   assert.equal(prompts[1], SOCRATIC_TUTOR_PROMPT)
   assert.equal(prompts.length, 3)
+})
+
+test('the web-fetch tool is added only when asked, and old models get the basic version', () => {
+  const turns = [{ role: 'user' as const, content: 'read https://example.com' }]
+  const modern = normalizeProviderConfig({ provider: 'anthropic', apiKey: 'k', model: 'claude-sonnet-5-5' })
+  assert.equal('tools' in anthropicRequestBody(modern, turns), false)
+  assert.deepEqual(anthropicRequestBody(modern, turns, { webFetch: true }).tools, [
+    { type: 'web_fetch_20260318', name: 'web_fetch', max_uses: 3, max_content_tokens: 100000 },
+  ])
+  const old = normalizeProviderConfig({ provider: 'anthropic', apiKey: 'k', model: 'claude-haiku-4-5' })
+  assert.equal((anthropicRequestBody(old, turns, { webFetch: true }).tools as Array<{ type: string }>)[0]!.type, 'web_fetch_20250910')
+})
+
+test('server-tool blocks stream past the parser, and a paused turn with no text is an error', () => {
+  const parse = createAnthropicStreamParser()
+  assert.deepEqual(parse(JSON.stringify({ type: 'content_block_start', index: 0, content_block: { type: 'server_tool_use', name: 'web_fetch' } })), [])
+  assert.deepEqual(parse(JSON.stringify({ type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: '{"url"' } })), [])
+  assert.match(stopReasonMessage('pause_turn') ?? '', /stopped while fetching/)
+  assert.equal(stopReasonMessage('end_turn'), undefined)
 })

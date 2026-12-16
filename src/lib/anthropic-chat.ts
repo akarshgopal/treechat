@@ -66,14 +66,35 @@ export function toAnthropicMessages(turns: ChatTurn[]): { system?: string; messa
   return { ...(system.length > 0 ? { system: system.join('\n\n') } : {}), messages }
 }
 
-export function anthropicRequestBody(config: ClientProviderConfig, turns: ChatTurn[]): Record<string, unknown> {
-  const { system, messages } = toAnthropicMessages(turns)
+/** Anthropic's own page-fetching tool; the pages are read on their servers, not here. */
+const MAX_FETCHES = 3
+const MAX_FETCH_TOKENS = 100_000
+
+/** The dynamic-filtering fetch tool needs Claude 4.6 or later; older models take the basic one. */
+function webFetchTool(model: string): Record<string, unknown> {
+  const modern = /claude-(?:opus|sonnet|haiku|fable|mythos)-(?:5|4-[6-9])/.test(model)
   return {
-    model: config.model.trim() || DEFAULT_ANTHROPIC_MODEL,
+    type: modern ? 'web_fetch_20260318' : 'web_fetch_20250910',
+    name: 'web_fetch',
+    max_uses: MAX_FETCHES,
+    max_content_tokens: MAX_FETCH_TOKENS,
+  }
+}
+
+export function anthropicRequestBody(
+  config: ClientProviderConfig,
+  turns: ChatTurn[],
+  options: { webFetch?: boolean } = {},
+): Record<string, unknown> {
+  const { system, messages } = toAnthropicMessages(turns)
+  const model = config.model.trim() || DEFAULT_ANTHROPIC_MODEL
+  return {
+    model,
     max_tokens: config.maxTokens ?? DEFAULT_MAX_TOKENS,
     stream: true,
     ...(system ? { system } : {}),
     messages,
+    ...(options.webFetch ? { tools: [webFetchTool(model)] } : {}),
     // Newer Claude models reject a custom temperature, so it is never sent.
     // Thinking is left to the model; effort tunes how much it does.
     ...(config.reasoningEffort ? { output_config: { effort: config.reasoningEffort } } : {}),
@@ -135,5 +156,7 @@ export function createAnthropicStreamParser() {
 /** Shown when Claude declines or cuts a reply short. */
 export function stopReasonMessage(reason: string | null): string | undefined {
   if (reason === 'refusal') return 'Claude declined to answer this. Try rephrasing, or choose another model.'
+  // The fetch tool ran out of turns before Claude wrote anything.
+  if (reason === 'pause_turn') return 'Claude stopped while fetching a page. Try regenerating, or paste the text instead.'
   return undefined
 }

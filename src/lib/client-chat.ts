@@ -23,6 +23,7 @@ import { parseAttachments } from './attachments/parse.ts'
 import { prepareRequestMessages, type RequestImage } from './attachments/request.ts'
 import { claimNextModel } from './alternates.ts'
 import { runKeyForRequest } from './run-key.ts'
+import { unreadLinksIn } from './link-reader.ts'
 import {
   anthropicHeaders,
   anthropicRequestBody,
@@ -318,7 +319,10 @@ export async function* providerChatStream(input: {
       // Web search is OpenRouter's plugin; other servers get a plain request.
       body: JSON.stringify(
         isAnthropic(config)
-          ? anthropicRequestBody(config, openaiMessages)
+          ? anthropicRequestBody(config, openaiMessages, {
+              // A link the browser could not read: let Claude fetch it.
+              webFetch: unreadLinksIn(input.messages as Array<Record<string, unknown>>, textFromMessage).length > 0,
+            })
           : isOpenRouter(config) ? applyWebSearch(body, input.forwardedProps) : body,
       ),
       signal,
