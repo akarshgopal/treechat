@@ -12,6 +12,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import {
+  ANTHROPIC_MODEL_OPTIONS,
+  DEFAULT_ANTHROPIC_MODEL,
   BACKGROUND_MODEL_OPTIONS,
   OPENROUTER_MODEL_OPTIONS,
   DEFAULT_OPENROUTER_MODEL,
@@ -36,10 +38,11 @@ const fieldClass =
   'flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring'
 
 /** What the provider list offers: OpenRouter, a ready-made server, or one typed in. */
-type ProviderChoice = 'openrouter' | 'custom' | (typeof PROVIDER_PRESETS)[number]['id']
+type ProviderChoice = 'openrouter' | 'anthropic' | 'custom' | (typeof PROVIDER_PRESETS)[number]['id']
 
 function choiceFor(config: ClientProviderConfig | null): ProviderChoice {
   if (!config || config.provider === 'openrouter') return 'openrouter'
+  if (config.provider === 'anthropic') return 'anthropic'
   return PROVIDER_PRESETS.find((preset) => preset.baseUrl === config.baseUrl)?.id ?? 'custom'
 }
 
@@ -96,6 +99,9 @@ function SettingsBody({
   const [choice, setChoice] = useState<ProviderChoice>(initialChoice)
   const preset = PROVIDER_PRESETS.find((entry) => entry.id === choice)
   const openRouter = choice === 'openrouter'
+  const anthropic = choice === 'anthropic'
+  /** Providers with a fixed address: no URL, headers or extra options to type. */
+  const builtIn = openRouter || anthropic
   const [baseUrl, setBaseUrl] = useState(initial?.provider === 'openai-compatible' ? initial.baseUrl ?? '' : '')
   const [headers, setHeaders] = useState(formatHeaderLines(initial?.headers))
   const [extraBody, setExtraBody] = useState(initial?.extraBody ? JSON.stringify(initial.extraBody, null, 2) : '')
@@ -114,12 +120,12 @@ function SettingsBody({
   /** The key as saved; usage is looked up for this one, not a half-typed one. */
   const [savedKey, setSavedKey] = useState(initial?.apiKey ?? '')
   const hasKey = Boolean(savedKey)
-  const kind = openRouter ? 'openrouter' : 'openai-compatible'
+  const kind = openRouter ? 'openrouter' : anthropic ? 'anthropic' : 'openai-compatible'
   const modelValid = isModelIdFor(kind, model)
   const backgroundValid = !backgroundModel.trim() || isModelIdFor(kind, backgroundModel)
-  const urlValid = openRouter || parseBaseUrl(baseUrl) !== undefined
-  const headersValid = openRouter || parseHeaderLines(headers) !== undefined
-  const extraBodyValid = openRouter || parseExtraBody(extraBody) !== undefined
+  const urlValid = builtIn || parseBaseUrl(baseUrl) !== undefined
+  const headersValid = builtIn || parseHeaderLines(headers) !== undefined
+  const extraBodyValid = builtIn || parseExtraBody(extraBody) !== undefined
   /**
    * A saved key or header belongs to the server it was saved for. Pointing the
    * URL somewhere else while they are unchanged would send them to a new host,
@@ -131,12 +137,12 @@ function SettingsBody({
   const oldOrigin = storedNow?.provider === 'openai-compatible' ? baseUrlOrigin(storedNow.baseUrl) : undefined
   const sameHeaders = headers.trim() !== '' && formatHeaderLines(storedNow?.headers) === headers.trim()
   const sameKey = apiKey !== '' && apiKey === storedNow?.apiKey
-  const carriesSecrets = !openRouter && oldOrigin !== undefined && newOrigin !== undefined && newOrigin !== oldOrigin && (sameKey || sameHeaders)
+  const carriesSecrets = !builtIn && oldOrigin !== undefined && newOrigin !== undefined && newOrigin !== oldOrigin && (sameKey || sameHeaders)
   const formValid = modelValid && backgroundValid && urlValid && headersValid && extraBodyValid && !carriesSecrets
   /** What is stored now (read each render, so it follows Save, Remove key and Disconnect). */
   const stored = loadProviderConfig()
   const storedOpenRouter = !stored || stored.provider === 'openrouter'
-  const storedCustom = isLiveConfig(stored) && stored.provider === 'openai-compatible'
+  const storedCustom = isLiveConfig(stored) && stored.provider !== 'openrouter'
   const changed = () => setSaved(false)
 
   /**
@@ -149,7 +155,7 @@ function SettingsBody({
     setChoice(next)
     setApiKey(next === initialChoice ? initial?.apiKey ?? '' : '')
     setBaseUrl(next === initialChoice && initial?.baseUrl ? initial.baseUrl : nextPreset?.baseUrl ?? '')
-    setModel(next === 'openrouter' ? DEFAULT_OPENROUTER_MODEL : nextPreset?.models[0]?.id ?? '')
+    setModel(next === 'openrouter' ? DEFAULT_OPENROUTER_MODEL : next === 'anthropic' ? DEFAULT_ANTHROPIC_MODEL : nextPreset?.models[0]?.id ?? '')
     setBackgroundModel('')
     // Headers often hold a gateway secret, so they follow the key's rule.
     const back = next === initialChoice
@@ -166,12 +172,12 @@ function SettingsBody({
       apiKey,
       model,
       backgroundModel,
-      ...(openRouter ? {} : {
+      ...(builtIn ? {} : {
         baseUrl,
         headers: parseHeaderLines(headers),
         extraBody: parseExtraBody(extraBody) ?? undefined,
       }),
-      temperature: temperature.trim() === '' ? undefined : temperature,
+      temperature: anthropic || temperature.trim() === '' ? undefined : temperature,
       maxTokens: maxTokens.trim() === '' ? undefined : maxTokens,
       reasoningEffort: reasoningEffort || undefined,
     })
@@ -217,7 +223,7 @@ function SettingsBody({
         <DialogHeader>
           <DialogTitle>Settings</DialogTitle>
           <DialogDescription>
-            Add an OpenRouter key, or connect your own OpenAI-compatible server,
+            Add an OpenRouter or Claude key, or connect your own OpenAI-compatible server,
             for real answers. Without one, TreeChat replies with demo text so
             you can try branching.
           </DialogDescription>
@@ -232,13 +238,14 @@ function SettingsBody({
               className={fieldClass}
             >
               <option value="openrouter">OpenRouter</option>
+              <option value="anthropic">Claude (Anthropic)</option>
               {PROVIDER_PRESETS.map((entry) => (
                 <option key={entry.id} value={entry.id}>{entry.label}</option>
               ))}
               <option value="custom">Custom server…</option>
             </select>
           </label>
-          {openRouter ? null : (
+          {builtIn ? null : (
             <label className="grid gap-1.5">
               <span className="text-xs font-medium text-foreground">Base URL</span>
               <input
@@ -281,7 +288,7 @@ function SettingsBody({
           ) : null}
           <label className="grid gap-1.5">
             <span className="text-xs font-medium text-foreground">
-              {openRouter ? 'OpenRouter API key' : preset?.keyOptional || choice === 'custom' ? 'API key (optional)' : `${preset?.label ?? 'API'} key`}
+              {openRouter ? 'OpenRouter API key' : anthropic ? 'Anthropic API key' : preset?.keyOptional || choice === 'custom' ? 'API key (optional)' : `${preset?.label ?? 'API'} key`}
             </span>
             <input
               type="password"
@@ -291,14 +298,14 @@ function SettingsBody({
                 setApiKey(event.target.value)
                 changed()
               }}
-              placeholder={openRouter ? 'sk-or-v1-…' : preset?.keyPlaceholder ?? (choice === 'custom' ? 'Only if the server asks for one' : '')}
+              placeholder={openRouter ? 'sk-or-v1-…' : anthropic ? 'sk-ant-…' : preset?.keyPlaceholder ?? (choice === 'custom' ? 'Only if the server asks for one' : '')}
               autoComplete="off"
               spellCheck={false}
               data-testid="settings-api-key"
               className={fieldClass}
             />
             <span className="text-[11px] text-muted-foreground">
-              Kept only in this browser and sent only to {openRouter ? 'OpenRouter' : parseBaseUrl(baseUrl) ? providerName({ provider: 'openai-compatible', baseUrl: parseBaseUrl(baseUrl) }) : 'the server above'}. Use a key with a credit limit: anything running
+              Kept only in this browser and sent only to {openRouter ? 'OpenRouter' : anthropic ? 'Anthropic' : parseBaseUrl(baseUrl) ? providerName({ provider: 'openai-compatible', baseUrl: parseBaseUrl(baseUrl) }) : 'the server above'}. Use a key with a credit limit: anything running
               on this site’s address could read it.
             </span>
           </label>
@@ -311,7 +318,7 @@ function SettingsBody({
               invalid={!modelValid}
               value={model}
               provider={kind}
-              suggestions={openRouter ? OPENROUTER_MODEL_OPTIONS : preset?.models ?? []}
+              suggestions={openRouter ? OPENROUTER_MODEL_OPTIONS : anthropic ? ANTHROPIC_MODEL_OPTIONS : preset?.models ?? []}
               onChange={(next) => {
                 setModel(next)
                 changed()
@@ -321,7 +328,9 @@ function SettingsBody({
               <p className="text-[11px] text-muted-foreground">
                 {openRouter
                   ? 'Prices are per million tokens, input / output. Any OpenRouter model id works.'
-                  : 'Use the model id exactly as your server names it.'}
+                  : anthropic
+                    ? 'Any Claude model id works, e.g. claude-opus-5-5.'
+                    : 'Use the model id exactly as your server names it.'}
               </p>
             ) : openRouter ? (
               <p className="text-[11px] text-destructive" role="alert" data-testid="settings-model-error">
@@ -356,7 +365,7 @@ function SettingsBody({
               <span className="text-xs transition-transform group-open:rotate-90" aria-hidden>›</span>
             </summary>
             <div className="grid gap-4 border-t border-border p-3">
-          {openRouter ? null : (
+          {builtIn ? null : (
             <>
               <label className="grid gap-1.5">
                 <span className="text-xs font-medium text-foreground">Extra headers</span>
@@ -418,7 +427,7 @@ function SettingsBody({
               invalid={!backgroundValid}
               value={backgroundModel}
               provider={kind}
-              suggestions={openRouter ? BACKGROUND_MODEL_OPTIONS : preset?.models ?? []}
+              suggestions={openRouter ? BACKGROUND_MODEL_OPTIONS : anthropic ? ANTHROPIC_MODEL_OPTIONS : preset?.models ?? []}
               empty="Same as the main model"
               onChange={(next) => {
                 setBackgroundModel(next)
@@ -436,7 +445,7 @@ function SettingsBody({
             )}
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <label className="grid gap-1.5">
+            {anthropic ? null : <label className="grid gap-1.5">
               <span className="text-xs font-medium text-foreground">
                 Temperature
               </span>
@@ -456,7 +465,7 @@ function SettingsBody({
                 className={fieldClass}
               />
               <span className="text-[11px] text-muted-foreground">Optional · 0–2</span>
-            </label>
+            </label>}
             <label className="grid gap-1.5">
               <span className="text-xs font-medium text-foreground">
                 Max tokens
@@ -533,6 +542,7 @@ function SettingsBody({
           <ul className="mt-2 grid list-disc gap-1 pl-4">
             <li>There is no TreeChat server. Chats, settings and documents stay in this browser.</li>
             <li>With an OpenRouter key, messages go to OpenRouter and the model you pick. Free models (<span className="font-mono">:free</span>) may log prompts.</li>
+            <li>With a Claude key, messages go straight from this page to Anthropic (<span className="font-mono">api.anthropic.com</span>).</li>
             <li>With another provider or your own server, messages go straight from this page to the base URL you set, and nowhere else.</li>
             <li>Opening a cited web page sends its address to the r.jina.ai reader, which fetches it for you.</li>
             <li>Searching documents downloads a small model from Hugging Face and its runtime from jsDelivr, once.</li>

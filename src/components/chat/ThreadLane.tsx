@@ -107,7 +107,7 @@ const DEMO_STARTERS = [
  * itself runs in `ThreadRunners`, so closing the lane never cuts a reply off.
  */
 export function ThreadLane({ threadId, openChildId, frame }: { threadId: string; openChildId: string | null; frame: LaneFrame }) {
-  const { state, rewriteThread, setWebSearch, activeSession, setSessionDocuments } = useTree()
+  const { state, rewriteThread, setWebSearch, setTutor, activeSession, setSessionDocuments } = useTree()
   const shell = useShell()
   const thread = state.threads[threadId]
   const chat = useThreadChat(shell.sessionId, threadId)
@@ -305,7 +305,7 @@ export function ThreadLane({ threadId, openChildId, frame }: { threadId: string;
         </span>
       ) : undefined}
       composerAbove={explored.matches.length > 0 ? <ExploredBefore matches={explored.matches} onOpen={explored.open} onDismiss={explored.dismiss} /> : undefined}
-      composerWebSearch={shell.status.provider === 'openai-compatible' ? undefined : {
+      composerWebSearch={(shell.status.provider === 'openai-compatible' || shell.status.provider === 'anthropic') ? undefined : {
         on: Boolean(thread.webSearch),
         paid: shell.status.mode === 'live',
         onToggle: () => {
@@ -313,6 +313,8 @@ export function ThreadLane({ threadId, openChildId, frame }: { threadId: string;
           setWebSearch(threadId, !thread.webSearch)
         },
       }}
+      // Only a real model can teach; the demo's canned replies cannot.
+      composerTutor={shell.status.mode === 'live' ? { on: Boolean(thread.tutor), onToggle: () => setTutor(threadId, !thread.tutor) } : undefined}
       onSend={send}
       onStop={() => chat.stop()}
       isLoading={chat.isLoading}

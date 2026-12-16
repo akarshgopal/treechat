@@ -67,6 +67,7 @@ function ThreadRunner({ sessionId, threadId }: { sessionId: string; threadId: st
       // The transport retrieves excerpts from these documents before sending.
       documentIds: session?.documentIds ?? [],
       ...(thread?.webSearch ? { webSearch: true } : {}),
+      ...(thread?.tutor ? { tutor: true } : {}),
       ...(summary ? { threadSummary: { content: summary.content, throughMessageId: summary.throughMessageId } } : {}),
       // A branch from a message with images shows the model those images too.
       ...(anchorAttachments ? { anchorAttachments } : {}),

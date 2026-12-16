@@ -120,6 +120,7 @@ function TreeChatShell({
     deleteSession,
     restoreSession,
     setWebSearch,
+    setTutor,
     importSessions,
     storageFull,
   } = useTree()
@@ -245,7 +246,7 @@ function TreeChatShell({
   const onLens = useCallback((passage: ChipState, lens: Lens) => {
     // "Source?" wants evidence, so that branch searches the web from the start.
     if (lens.id === 'source') onWebSearchOn()
-    startBranch(passage, lensQuestion(lens, passage.quote), { webSearch: lens.id === 'source' && status.provider !== 'openai-compatible', focusComposer: false })
+    startBranch(passage, lensQuestion(lens, passage.quote), { webSearch: lens.id === 'source' && status.provider !== 'openai-compatible' && status.provider !== 'anthropic', focusComposer: false })
   }, [onWebSearchOn, startBranch, status.provider])
 
   const onAskMessage = useCallback((threadId: string, messageId: string) => {
@@ -812,13 +813,15 @@ function TreeChatShell({
             onSwitchChat={onSelectSession}
             onFocusThread={focus}
             onNewChat={onNewChat}
-            onToggleWebSearch={status.provider === 'openai-compatible' ? undefined : () => {
+            onToggleWebSearch={(status.provider === 'openai-compatible' || status.provider === 'anthropic') ? undefined : () => {
               if (!activeThread.webSearch) onWebSearchOn()
               setWebSearch(activeThread.id, !activeThread.webSearch)
             }}
             onExport={onExport}
             onImport={() => importInput.current?.click()}
             webSearch={Boolean(activeThread.webSearch)}
+            onToggleTutor={status.mode === 'live' ? () => setTutor(activeThread.id, !activeThread.tutor) : undefined}
+            tutor={Boolean(activeThread.tutor)}
             onOpenDocuments={() => setDocumentsOpen(true)}
             onOpenSettings={() => setSettingsOpen(true)}
             onShowDemo={onRestoreDemo}

@@ -19,12 +19,23 @@ export const BACKGROUND_MODEL_OPTIONS = [
 ] as const
 
 /**
+ * `anthropic` talks to Claude's own Messages API straight from the browser.
  * `openrouter` is the built-in provider (model catalog, prices, web search,
  * key usage). `openai-compatible` is any server that speaks OpenAI's
  * `/chat/completions`: a hosted API (OpenAI, Groq, …) or the user's own
  * (Ollama, LM Studio, vLLM, a gateway), reached at `baseUrl`.
  */
-export type ProviderKind = 'openrouter' | 'openai-compatible'
+export type ProviderKind = 'openrouter' | 'openai-compatible' | 'anthropic'
+
+export const ANTHROPIC_API_URL = 'https://api.anthropic.com/v1/messages'
+export const DEFAULT_ANTHROPIC_MODEL = 'claude-sonnet-5-5'
+
+/** Claude models offered in the picker; the field accepts any id. */
+export const ANTHROPIC_MODEL_OPTIONS = [
+  { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5' },
+  { id: 'claude-opus-5-5', label: 'Claude Opus 5.5' },
+  { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5' },
+] as const
 
 /** How hard a reasoning model thinks before answering; unset leaves it to the model. */
 export const REASONING_EFFORTS = ['low', 'medium', 'high'] as const
@@ -97,13 +108,17 @@ export function isOpenRouter(config: Pick<ClientProviderConfig, 'provider'> | nu
   return !config || config.provider === 'openrouter'
 }
 
+export function isAnthropic(config: Pick<ClientProviderConfig, 'provider'> | null | undefined): boolean {
+  return config?.provider === 'anthropic'
+}
+
 /**
  * Whether replies come from a real provider. OpenRouter needs a key; a custom
  * server needs a URL (its key is optional). Otherwise replies are the demo.
  */
 export function isLiveConfig(config: ClientProviderConfig | null | undefined): config is ClientProviderConfig {
   if (!config) return false
-  if (config.provider === 'openrouter') return Boolean(config.apiKey)
+  if (config.provider === 'openrouter' || config.provider === 'anthropic') return Boolean(config.apiKey)
   return Boolean(config.baseUrl)
 }
 
@@ -144,6 +159,7 @@ export function baseUrlOrigin(baseUrl: string | undefined): string | undefined {
 /** "localhost:11434", "api.openai.com": what to call the server in messages. */
 export function providerName(config: Pick<ClientProviderConfig, 'provider' | 'baseUrl'> | null | undefined): string {
   if (isOpenRouter(config)) return 'OpenRouter'
+  if (isAnthropic(config)) return 'Anthropic'
   try {
     return new URL(config?.baseUrl ?? '').host || 'the server'
   } catch {
@@ -238,13 +254,16 @@ export function normalizeProviderConfig(
 ): ClientProviderConfig {
   const record = config as Record<string, unknown>
   const apiKey = typeof record.apiKey === 'string' ? record.apiKey.trim() : ''
-  const provider: ProviderKind = record.provider === 'openai-compatible' ? 'openai-compatible' : 'openrouter'
+  const provider: ProviderKind =
+    record.provider === 'openai-compatible' || record.provider === 'anthropic' ? record.provider : 'openrouter'
   const model =
     typeof record.model === 'string' && record.model.trim()
       ? record.model.trim()
       : provider === 'openrouter'
         ? DEFAULT_OPENROUTER_MODEL
-        : ''
+        : provider === 'anthropic'
+          ? DEFAULT_ANTHROPIC_MODEL
+          : ''
   const temperature = parseTemperature(record.temperature)
   const maxTokens = parseMaxTokens(record.maxTokens)
   const reasoningEffort = REASONING_EFFORTS.find((effort) => effort === record.reasoningEffort)
@@ -334,12 +353,15 @@ export function isModelId(value: string): boolean {
 /** Custom servers name models however they like (`gpt-4.1`, `llama3.2:3b`, `org/model`); only whitespace is ruled out. */
 export function isModelIdFor(provider: ProviderKind | undefined, value: string): boolean {
   const trimmed = value.trim()
-  return provider === 'openai-compatible' ? trimmed !== '' && !/\s/.test(trimmed) : isModelId(trimmed)
+  return provider === 'openai-compatible' || provider === 'anthropic'
+    ? trimmed !== '' && !/\s/.test(trimmed)
+    : isModelId(trimmed)
 }
 
 /** The models to suggest for a provider's config; the picker accepts any id besides. */
 export function modelSuggestions(config: ClientProviderConfig | null | undefined): readonly { id: string; label: string }[] {
   if (isOpenRouter(config)) return OPENROUTER_MODEL_OPTIONS
+  if (isAnthropic(config)) return ANTHROPIC_MODEL_OPTIONS
   const preset = PROVIDER_PRESETS.find((entry) => entry.baseUrl === config?.baseUrl)
   return preset?.models ?? []
 }

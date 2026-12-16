@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { cn } from '@/lib/utils'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import { Composer, type ComposerAttach, type ComposerWebSearch } from '@/components/chat/Composer'
+import { Composer, type ComposerAttach, type ComposerTutor, type ComposerWebSearch } from '@/components/chat/Composer'
 import { MarginBranches } from '@/components/chat/MarginBranches'
 import { MessageBubble } from '@/components/chat/MessageBubble'
 import { ReplyProgress } from '@/components/chat/ReplyProgress'
@@ -38,6 +38,8 @@ type ThreadViewProps = {
   composerAbove?: ReactNode
   /** Whether replies in this thread search the web. */
   composerWebSearch?: ComposerWebSearch
+  /** Whether replies in this thread tutor Socratically. */
+  composerTutor?: ComposerTutor
   emptyLabel?: string
   onRetryAssistant?: (messageId: string) => void
   /** Answer the latest reply again with another model, just this once. */
@@ -106,6 +108,7 @@ export function ThreadView({
   composerNotice,
   composerAbove,
   composerWebSearch,
+  composerTutor,
   emptyLabel,
   onRetryAssistant,
   onTryModel,
@@ -270,6 +273,7 @@ export function ThreadView({
       attach={composerAttach}
       notice={composerNotice}
       webSearch={composerWebSearch}
+      tutor={composerTutor}
     />
   )
 
